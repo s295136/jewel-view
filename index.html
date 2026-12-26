@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>匯升宝蒔景觀分析 — 3D 檢視器</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: rgba(15, 23, 42, 0.92);
+      --border: rgba(148, 163, 184, 0.26);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+      --cyan: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", sans-serif;
+      font-size: 13px;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+    .panel {
+      position: fixed;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      z-index: 10;
+    }
+    #hud-left {
+      top: 12px;
+      left: 12px;
+      width: 288px;
+      max-height: calc(100vh - 76px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .hud-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    #hud-left h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    #toggle-hud {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: none;
+    }
+    #hud-body {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+    .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+    .sc-btn, .fl-btn, #reset-view-btn {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 7px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .sc-btn.active, .fl-btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+    #reset-view-btn {
+      color: var(--text);
+      width: 100%;
+    }
+    #reset-view-btn:hover { border-color: var(--cyan); }
+    .floor-select { display: flex; flex-wrap: wrap; gap: 4px; }
+    .fl-btn { padding: 5px 8px; }
+    #unit-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 210px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .unit-item {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .unit-item:hover, .unit-item.active { border-color: var(--cyan); }
+    .badge-ref {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(234, 179, 8, 0.22);
+      color: #fde047;
+      font-weight: 700;
+    }
+    .badge-ok {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+      font-weight: 700;
+    }
+    #compass {
+      top: 12px;
+      right: 12px;
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      text-align: center;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    #compass-arrow {
+      font-size: 20px;
+      color: #f87171;
+      font-weight: 800;
+      line-height: 1;
+      transform-origin: center center;
+    }
+    #detail-panel {
+      top: 112px;
+      right: 12px;
+      width: 288px;
+      max-height: calc(100vh - 180px);
+      overflow-y: auto;
+      display: none;
+    }
+    #detail-panel h2 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kv {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 12px;
+    }
+    .kv .k { color: var(--muted); }
+    .kv .v { font-weight: 600; text-align: right; }
+    .ref-warn {
+      margin-top: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(234, 179, 8, 0.15);
+      border: 1px solid rgba(234, 179, 8, 0.4);
+      color: #fef08a;
+      font-size: 11px;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+    #footer {
+      bottom: 8px;
+      left: 12px;
+      right: 12px;
+      padding: 6px 12px;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      z-index: 20;
+    }
+    .disclaimer { color: #fde047; font-weight: 700; }
+    #close-detail {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 18px;
+      padding: 2px 6px;
+    }
+
+    /* Responsive mobile layout (390px) */
+    @media (max-width: 600px) {
+      #toggle-hud {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 40px;
+        min-width: 64px;
+      }
+      #hud-left {
+        top: auto;
+        bottom: 66px; /* Clears footer completely */
+        left: 8px;
+        right: 8px;
+        width: auto;
+        max-height: calc(52vh);
+        padding: 8px 10px;
+      }
+      #hud-left.collapsed #hud-body {
+        display: none;
+      }
+      #hud-left.collapsed {
+        max-height: none;
+      }
+      .sc-btn, .fl-btn, #reset-view-btn, .unit-item {
+        min-height: 40px;
+      }
+      #unit-list {
+        max-height: 160px;
+      }
+      #compass {
+        top: 8px;
+        right: 8px;
+        width: 68px;
+        height: 68px;
+        font-size: 9px;
+      }
+      #compass-arrow { font-size: 16px; }
+      #detail-panel {
+        top: 8px;
+        left: 8px;
+        right: 84px;
+        width: auto;
+        max-height: 36vh;
+        padding: 8px 10px;
+      }
+      #footer {
+        bottom: 4px;
+        left: 8px;
+        right: 8px;
+        font-size: 10px;
+        padding: 5px 8px;
+        line-height: 1.3;
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="hud-left" class="panel">
+    <div class="hud-header">
+      <div>
+        <h1>匯升宝蒔景觀分析</h1>
+        <div class="subtitle" id="hud-sub">陽台外緣視野（非室內窗邊）</div>
+      </div>
+      <button id="toggle-hud" type="button">收合</button>
+    </div>
+    <div id="hud-body">
+      <div class="btn-grid" id="scenario-btns">
+        <button class="sc-btn" data-sc="S1" type="button">現況</button>
+        <button class="sc-btn" data-sc="S2" type="button">＋408 地號</button>
+        <button class="sc-btn" data-sc="S3-1_ur30" type="button">28 號改建</button>
+        <button class="sc-btn" data-sc="S3-4_ur30" type="button">三塊鄰地改建</button>
+      </div>
+      <button id="reset-view-btn" type="button">回到初始視角（上=N24°E）</button>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--green)"></i>看得到(≤1°)</span>
+        <span><i class="dot" style="background:var(--red)"></i>被擋</span>
+        <span><i class="dot" style="background:#64748b"></i>本棟遮擋</span>
+      </div>
+      <div class="floor-select" id="floor-btns"></div>
+      <div id="unit-list"></div>
+    </div>
+  </div>
+
+  <div id="compass" class="panel">
+    <div id="compass-arrow">▲</div>
+    <div style="color:#f87171;font-weight:700">正北 N</div>
+    <div id="compass-heading">上=N24°E</div>
+  </div>
+
+  <div id="detail-panel" class="panel">
+    <h2><span id="d-title"></span><button id="close-detail" type="button" aria-label="關閉">×</button></h2>
+    <div id="d-body"></div>
+  </div>
+
+  <div id="footer" class="panel">
+    <span class="disclaimer">⚠ 模擬結果，非銷售承諾</span>
+    <span>資料：Fuzhou-Zone / © OpenStreetMap contributors / 內政部 20m DTM / 新北使照 123639</span>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
