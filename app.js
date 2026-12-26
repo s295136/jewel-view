@@ -4,8 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const SCENARIO_LABELS = {
   'S1': '現況',
   'S2': '＋408 地號',
-  'S3-1_ur30': '28 號改建',
-  'S3-4_ur30': '三塊鄰地改建',
+  'S3-1_ur30': '假設：北側街廓全部改建',
+  'S3-4_ur30': '假設：三個街廓全部改建',
 };
 
 const INITIAL_CAM_AZ_DEG = 24;
