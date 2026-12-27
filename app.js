@@ -89,6 +89,8 @@ async function init() {
   let activeScenario = 'S2';
   let activeFloor = 8;
   let activeUnitId = 'A01-8F';
+  // Unit type the user last chose; kept while switching floors and scenarios
+  let preferredCode = 'A01';
 
   // Scene
   const wrap = document.getElementById('canvas-wrap');
@@ -292,6 +294,7 @@ async function init() {
   }
   toggleHudBtn.onclick = () => {
     setHudCollapsed(!hudLeft.classList.contains('collapsed'));
+    revealActiveRow();
   };
 
   // Detail panel
@@ -303,6 +306,7 @@ async function init() {
     if (!u) return;
     activeUnitId = uid;
     activeFloor = u.floor;
+    if (!opts.keepPreferred) preferredCode = u.unit_code;
 
     detailPanel.style.display = 'block';
     document.getElementById('d-title').textContent = u.unit_id;
@@ -360,9 +364,22 @@ async function init() {
       activeScenario = btn.dataset.sc;
       syncScenarioButtons();
       updateScenarioMeshes();
-      selectUnit(activeUnitId, { userInitiated: false });
+      selectUnit(activeUnitId, { userInitiated: false, keepPreferred: true });
     };
   });
+
+  // Switch floor but keep the chosen unit type. If that type does not exist on
+  // the floor, show the nearest unit there and remember the original choice.
+  function selectFloor(fl) {
+    const same = results.units.find((u) => u.floor === fl && u.unit_code === preferredCode);
+    let uid = same?.unit_id;
+    if (!uid) {
+      const ref = results.units.find((u) => u.unit_code === preferredCode);
+      const a = azData[ref.unit_id];
+      uid = findClosestUnitOnFloor(fl, a.cx, -a.cy);
+    }
+    if (uid) selectUnit(uid, { keepPreferred: true });
+  }
 
   // Floor buttons
   const floorEl = document.getElementById('floor-btns');
@@ -374,9 +391,7 @@ async function init() {
       b.className = 'fl-btn' + (fl === activeFloor ? ' active' : '');
       b.textContent = `${fl}F`;
       b.onclick = () => {
-        activeFloor = fl;
-        const first = results.units.find((u) => u.floor === fl);
-        if (first) selectUnit(first.unit_id, { userInitiated: false });
+        selectFloor(fl);
       };
       floorEl.appendChild(b);
     }
@@ -384,7 +399,24 @@ async function init() {
 
   // Unit list for active floor
   const unitListEl = document.getElementById('unit-list');
+  // Keep the selected row visible inside the list
+  function revealActiveRow() {
+    const act = unitListEl.querySelector('.unit-item.active');
+    if (act) {
+      const lr = unitListEl.getBoundingClientRect();
+      const ar = act.getBoundingClientRect();
+      if (ar.top < lr.top) unitListEl.scrollTop -= lr.top - ar.top;
+      else if (ar.bottom > lr.bottom) unitListEl.scrollTop += ar.bottom - lr.bottom;
+    }
+  }
+  const floorNoteEl = document.getElementById('floor-note');
   function renderUnitList() {
+    const shown = umap.get(activeUnitId);
+    const missing = shown.unit_code !== preferredCode;
+    floorNoteEl.hidden = !missing;
+    floorNoteEl.textContent = missing
+      ? `${activeFloor}F 沒有 ${preferredCode}，先顯示最近的 ${shown.unit_code}；換到有 ${preferredCode} 的樓層會自動切回。`
+      : '';
     const flUnits = results.units.filter((u) => u.floor === activeFloor);
     unitListEl.innerHTML = flUnits.map((u) => {
       const ov = openValueForScenario(u, activeScenario);
@@ -397,6 +429,7 @@ async function init() {
     unitListEl.querySelectorAll('.unit-item').forEach((el) => {
       el.onclick = () => selectUnit(el.dataset.uid, { userInitiated: true });
     });
+    revealActiveRow();
   }
 
   // Raycast click on 3D unit markers or building walls (nearest actual observer point!)
@@ -441,7 +474,7 @@ async function init() {
       activeScenario = sc;
       syncScenarioButtons();
       updateScenarioMeshes();
-      selectUnit(activeUnitId, { userInitiated: false });
+      selectUnit(activeUnitId, { userInitiated: false, keepPreferred: true });
     },
     orbitAzimuth: (deltaDeg) => {
       const offset = camera.position.clone().sub(controls.target);
